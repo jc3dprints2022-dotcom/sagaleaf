@@ -103,7 +103,10 @@ function LazyRow({ id, index, library }: { id: RowId; index: number; library: { 
     if (near) return
     const el = host.current; if (!el) return
     const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setNear(true); io.disconnect() } }, { rootMargin: '150px 0px' })
-    io.observe(el); return () => io.disconnect()
+    io.observe(el)
+    // The observer alone has been seen to never fire for rows that are on screen: also look at where the row is.
+    const t = setInterval(() => { const r = el.getBoundingClientRect(); if (r.top < window.innerHeight + 150 && r.bottom > -150) { setNear(true); io.disconnect() } }, 500)
+    return () => { io.disconnect(); clearInterval(t) }
   }, [near])
   useEffect(() => {
     if (!near || (id === 'recommended' && !library)) return
@@ -136,6 +139,7 @@ function FeedGrid({ makeFeed, empty, ready = true }: { makeFeed: () => Feed; emp
     busy.current = true; setState('loading')
     try {
       const b = await feed.loadMore()
+      if (feed.failed && !b.length) throw new Error('failed')
       setCards(c => { const have = new Set(c.map(x => x.id)); return [...c, ...b.filter(x => !have.has(x.id))] })
       void rememberCards(b); prefetchCovers(b, 10)
       setState(feed.done ? 'done' : 'idle')

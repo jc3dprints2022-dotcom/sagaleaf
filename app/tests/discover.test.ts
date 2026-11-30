@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { dedupe, interleave, cardKey, sameWork, type DiscoverCard } from '../src/app/card'
 import { parseWikisource, wikisourceUrl, wsEpubUrl, fetchWikisource, normalizeWikisource } from '../src/app/wikisource'
 import { normalizeOpenLibrary, openLibraryUrl, resolveIaEpub, pickEpub, isRestricted, iaDownloadUrl } from '../src/app/openlibrary'
-import { createFeed, matchStandard, tastes, recommended, ROW_FETCH, parseLink, getWikisource, getInternetArchive, OpenOnSource, type Sources } from '../src/app/discover'
+import { createFeed, matchStandard, tastes, recommended, rowCards, ROW_FETCH, parseLink, getWikisource, getInternetArchive, OpenOnSource, type Sources } from '../src/app/discover'
 import { swr, throttle, clearMemory } from '../src/app/swr'
 import { completeNativeSignIn, NATIVE_REDIRECT } from '../src/app/account'
 import { PROXY } from '../src/app/gutendex'
@@ -226,6 +226,37 @@ describe('recommendations', () => {
       expect(opts.every(o => o === ROW_FETCH)).toBe(true)                    // short timeout + one retry on every request
     } finally { vi.useRealTimers() }
   })
+})
+
+describe('topic rows when Gutendex topic lists hang', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
+  const gb = (id: number, title: string, subjects: string[]) => ({ id, title, authors: [{ name: 'Doe, Jane', birth_year: null, death_year: null }], subjects, bookshelves: [], languages: ['en'], copyright: false, media_type: 'Text', formats: {}, download_count: 1 })
+  const popular = { count: 3, next: null, previous: null, results: [gb(1, 'The Hound', ['Detective and mystery stories']), gb(2, 'Plain Poems', ['Poetry']), gb(3, 'Dark Case', ['Mystery fiction'])] }
+  for (const mode of ['hang', '504'] as const) {
+    it(`fills a topic row from Popular, giving up on the ${mode === 'hang' ? 'hung' : '504'} request within ROW_FETCH`, async () => {
+      clearMemory()
+      const timeouts: number[] = []
+      vi.useFakeTimers()
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { timeouts.push(ms); const c = new AbortController(); setTimeout(() => c.abort(new Error('timed out')), ms); return c.signal })
+      const topicCalls: string[] = []
+      vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
+        const target = decodeURIComponent(String(u).split('url=')[1] ?? String(u))
+        if (target.includes('topic=')) {
+          topicCalls.push(target)
+          if (mode === '504') return new Response('Upstream timeout', { status: 504 })
+          return new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(init.signal!.reason)))
+        }
+        return new Response(JSON.stringify(popular), { status: 200 })
+      }))
+      const p = rowCards('topic:Mystery', [])
+      await vi.advanceTimersByTimeAsync(ROW_FETCH.timeoutMs! * (ROW_FETCH.retries! + 1) + 1000)
+      const cards = await p
+      expect(cards.map(c => c.title)).toEqual(['The Hound', 'Dark Case'])   // real books, only those matching Mystery/detective
+      expect(topicCalls.length).toBe(ROW_FETCH.retries! + 1)
+      expect(timeouts.filter(t => t === ROW_FETCH.timeoutMs).length).toBe(ROW_FETCH.retries! + 2)   // two topic tries + Popular
+      expect(timeouts).not.toContain(60_000)     // never the 60 s default
+    })
+  }
 })
 
 describe('cache and spacing', () => {
