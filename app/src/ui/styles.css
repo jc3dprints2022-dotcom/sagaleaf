@@ -339,8 +339,7 @@ table.data td.r, table.data th.r { text-align: right; }
 .account-card { display: flex; flex-direction: column; gap: 14px; }
 .btn.google { gap: 10px; }
 
-/* ---- Discover performance: rows below the fold aren't laid out or painted until they scroll near; lighter shadows on carousel covers */
-.d-row { content-visibility: auto; contain-intrinsic-size: auto 330px; }
+/* ---- Discover performance: lighter shadows on carousel covers */
 .carousel .cover { box-shadow: 0 1px 2px rgba(20, 30, 35, .25); }
 .carousel .cover.gen { container-type: normal; }
 .carousel .cover.gen .t { font-size: 13px; }

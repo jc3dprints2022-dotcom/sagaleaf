@@ -8,7 +8,7 @@ import { store } from './state'
 import { dedupe, interleave, sameWork, SOURCE_LABEL, type DiscoverCard } from './card'
 import { swr, peek, store as cacheStore } from './swr'
 import {
-  fetchPage, listUrl, cachedBook, fetchBook, getBook, withProxy, coverOf, authorsOf, shortTitle, catalogIdOf, gutenbergPage, DownloadBlocked, TOPICS, type GBook, type FetchOpts,
+  fetchPage, listUrl, type GPage, cachedBook, fetchBook, getBook, withProxy, coverOf, authorsOf, shortTitle, catalogIdOf, gutenbergPage, DownloadBlocked, TOPICS, type GBook, type FetchOpts,
 } from './gutendex'
 import { fetchSENewReleases, cachedSE, getStandardEbook, seCatalogId, seSegmentsOf, unslug, SE_ORIGIN, parseBookUrl, importFromUrl, type SEBook } from './standardebooks'
 import { fetchWikisource, wsCatalogId, wsEpubUrl, wsPage, wsTitleOf, WS_LICENSE, type WsQuery } from './wikisource'
@@ -38,12 +38,37 @@ export interface Sources {
 }
 let seFlight: Promise<SEBook[]> | null = null
 const standardFeed = async (): Promise<SEBook[]> => cachedSE()?.books && (Date.now() - cachedSE()!.at < 24 * 3600_000 || navigator.onLine === false) ? cachedSE()!.books : navigator.onLine === false ? Promise.reject(new Error('offline')) : fetchSENewReleases().catch(e => { const c = cachedSE(); if (c) return c.books; throw e })
+const POPULAR_FALLBACK = 'popular-fallback:'
+/** Keywords a topic's books carry in their subjects (the same mapping Recommended uses). */
+const topicWords = (topic: string) => { const t = topic.toLowerCase(); return t === 'children' ? ['children', 'juvenile'] : t === 'mystery' ? ['mystery', 'detective'] : [t] }
+/** Pages through the Popular list (up to 3 pages) for books whose subjects match the topic. A page that fails after some matches were found is left for the next call. */
+async function popularMatching(topic: string, from: string, list: (url: string) => Promise<GPage>): Promise<{ cards: DiscoverCard[]; next: string | null }> {
+  const words = topicWords(topic), out: DiscoverCard[] = []
+  let url: string | null = from
+  for (let i = 0; i < 3 && url && out.length < ROW_SIZE; i++) {
+    let p: GPage
+    try { p = await list(url) } catch (e) { if (!out.length) throw e; break }
+    for (const b of p.results) if (!b.copyright && words.some(w => [...b.subjects, ...b.bookshelves].join(' ').toLowerCase().includes(w))) out.push(fromGutenberg(b))
+    url = p.next
+  }
+  return { cards: out, next: url ? POPULAR_FALLBACK + url : null }
+}
 export const liveSources: Sources = {
   standard: () => (seFlight ??= standardFeed().finally(() => { seFlight = null })),
   async gutenberg(q, cursor, opts) {
+    // Gutendex's topic and search lists can hang while Popular stays cached and fast, so those never wait the full minute.
+    const o = opts ?? (q.q.trim() || q.topic ? ROW_FETCH : undefined)
+    const list = (url: string) => swr(`pg:${url}`, () => fetchPage(url, o))
+    if (cursor?.startsWith(POPULAR_FALLBACK)) return popularMatching(q.topic, cursor.slice(POPULAR_FALLBACK.length), list)
     const url = cursor ?? listUrl({ search: q.q, topic: q.topic, sort: q.sort })
-    const p = await swr(`pg:${url}`, () => fetchPage(url, opts))
-    return { cards: p.results.filter(b => !b.copyright).map(fromGutenberg), next: p.next }
+    try {
+      const p = await list(url)
+      return { cards: p.results.filter(b => !b.copyright).map(fromGutenberg), next: p.next }
+    } catch (e) {
+      // topic list failed, timed out or 5xx: fill from the Popular list, keeping the books that belong to the topic
+      if (!cursor && q.topic && !q.q.trim()) return popularMatching(q.topic, listUrl({ sort: 'popular' }), list)
+      throw e
+    }
   },
   wikisource: fetchWikisource,
   openlibrary: (q, page) => fetchOpenLibrary(q, page),
@@ -74,13 +99,14 @@ export function createFeed(q: Query, src: Sources = liveSources): Feed {
   const st = { se: false, pg: undefined as string | null | undefined, ws: undefined as Record<string, string> | null | undefined, ia: 0, iaDone: !(q.q.trim() || q.topic), errors: 0, ok: 0 }
   let buffered: Promise<DiscoverCard[]> | null = null
   let chain: Promise<unknown> = Promise.resolve()
+  let pgFailed = false
   const settled = <T>(p: Promise<T>) => p.then(v => { st.ok++; return v }, () => { st.errors++; return null })
   const cleanDone = () => st.se && st.pg === null && st.ws === null
 
   async function page(): Promise<DiscoverCard[]> {
     const tasks: { k: 'se' | 'pg' | 'ws'; p: Promise<DiscoverCard[]> }[] = []
     if (!st.se) tasks.push({ k: 'se', p: settled(src.standard()).then(b => { st.se = true; return b ? matchStandard(b, q) : [] }) })
-    if (st.pg !== null) tasks.push({ k: 'pg', p: settled(src.gutenberg(q, st.pg ?? null)).then(r => { if (!r) { st.pg = null; return [] } st.pg = r.next; return r.cards }) })
+    if (st.pg !== null) tasks.push({ k: 'pg', p: settled(src.gutenberg(q, st.pg ?? null)).then(r => { if (!r) { pgFailed = true; return [] } st.pg = r.next; return r.cards }) })
     if (st.ws !== null) tasks.push({ k: 'ws', p: settled(src.wikisource({ q: q.q, topic: q.topic, sort: q.sort, cursor: st.ws ?? undefined })).then(r => { if (!r) { st.ws = null; return [] } st.ws = r.next; return r.cards }) })
     // Popular leads with Gutenberg (the only source that ranks); Newest leads with Standard Ebooks.
     const order = q.sort === 'new' ? ['se', 'pg', 'ws'] : ['pg', 'se', 'ws']
@@ -97,8 +123,11 @@ export function createFeed(q: Query, src: Sources = liveSources): Feed {
   async function run(): Promise<DiscoverCard[]> {
     const job = chain.then(async () => {
       for (let i = 0; i < 4; i++) {
+        pgFailed = false
         const b = await page()
         if (b.length || feed.done) { cards.push(...b); return b }
+        // Gutenberg gave up (timeout, 5xx) and nothing else had anything: report it, so the grid shows "try again" instead of empty
+        if (pgFailed && !feed.failed) throw new Error('Discover couldn’t load books.')
       }
       return []
     })
@@ -130,8 +159,7 @@ export function tastes(books: LibraryBook[]): { authors: string[]; topics: strin
     if (b.author && !AUTHORLESS.test(b.author)) a.set(b.author, (a.get(b.author) ?? 0) + 1)
     const text = (b.subjects ?? []).join(' ').toLowerCase()
     for (const topic of TOPICS) {
-      const words = topic.toLowerCase() === 'children' ? ['children', 'juvenile'] : topic.toLowerCase() === 'mystery' ? ['mystery', 'detective'] : topic.toLowerCase() === 'science fiction' ? ['science fiction'] : [topic.toLowerCase()]
-      if (words.some(w => text.includes(w))) t.set(topic, (t.get(topic) ?? 0) + 1)
+      if (topicWords(topic).some(w => text.includes(w))) t.set(topic, (t.get(topic) ?? 0) + 1)
     }
   }
   const top = (m: Map<string, number>, n: number) => [...m].sort((x, y) => y[1] - x[1]).slice(0, n).map(x => x[0])
