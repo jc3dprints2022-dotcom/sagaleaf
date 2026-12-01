@@ -157,10 +157,33 @@ await step('A new deploy is picked up: new worker activates, old cache removed, 
   let keys: string[] = []
   for (let i = 0; i < 20; i++) { keys = await page.evaluate(() => caches.keys()); if (!keys.some(k => k.includes(before))) break; await page.waitForTimeout(500) }
   if (after !== 'newdeploy001' || keys.some(k => k.includes(before))) throw new Error(`worker ${after}, caches ${keys}`)
-  // A full deploy (page + worker) is served fresh on the next online visit, network-first.
-  writeFileSync(join(site, 'saga-reader.html'), readFileSync(join(site, 'saga-reader.html'), 'utf8').replace('<title>SAGA Reader</title>', '<title>SAGA Reader (new deploy)</title>'))
-  await page.reload(); await page.waitForFunction(() => document.title.includes('new deploy'), null, { timeout: 10000 })
-  return `worker ${before} → ${after}; caches now ${keys.join(', ')}; fresh HTML served online`
+  // Stale page: the worker is new but the document on screen is still the old HTML. Reload must fetch the new HTML and clear the toast.
+  const stamp = (v: string, title: string) => {
+    const html = readFileSync(join(site, 'saga-reader.html'), 'utf8')
+    const old = (/<title>([^<]*)<\/title>/.exec(html)?.[1]) ?? ''
+    return html.split(buildOf(html)).join(v).replace(`<title>${old}</title>`, `<title>${title}</title>`)
+  }
+  const buildOf = (html: string) => /version!==`([0-9a-z]+)`/.exec(html)?.[1] ?? (() => { throw new Error('BUILD stamp not found in page') })()
+  writeFileSync(join(site, 'saga-reader.html'), stamp('newdeploy001', 'SAGA Reader (deploy 1)'))
+  await page.getByRole('button', { name: 'Reload' }).click()
+  await page.waitForFunction(() => document.title.includes('deploy 1'), null, { timeout: 10000 })
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await page.waitForTimeout(3000)
+  if (await page.getByText(/A new version of .* is available/).count()) throw new Error('toast still shown after Reload on a stale page')
+  // A full deploy (page + worker together, as publish:site does) that this visit already received: no toast, before or after Reload.
+  writeFileSync(join(site, 'saga-reader.html'), stamp('newdeploy002', 'SAGA Reader (deploy 2)'))
+  writeFileSync(join(site, 'sw.js'), readFileSync(join(site, 'sw.js'), 'utf8').replace("const VERSION = 'newdeploy001'", "const VERSION = 'newdeploy002'"))
+  await page.reload(); await page.waitForFunction(() => document.title.includes('deploy 2'), null, { timeout: 10000 })
+  // Wait for the new worker to activate without asking it (swVersion would also reach the app's own listener).
+  const activated = () => page.evaluate(async () => { const k = await caches.keys(); return k.some(n => n.endsWith('newdeploy002')) && !k.some(n => n.endsWith('newdeploy001')) })
+  for (let i = 0; i < 40 && !(await activated()); i++) await page.waitForTimeout(500)
+  if (!(await activated())) throw new Error('new worker never activated')
+  await page.waitForTimeout(2000)
+  if (await page.getByText(/A new version of .* is available/).count()) throw new Error('false toast after a full deploy')
+  await page.reload(); await page.waitForFunction(() => document.title.includes('deploy 2'))
+  await page.waitForTimeout(3000)
+  if (await page.getByText(/A new version of .* is available/).count()) throw new Error('false toast after Reload of a full deploy')
+  return `worker ${before} → ${after}; stale page reloaded to new HTML; full deploy shows no toast, before or after Reload; caches now ${keys.join(', ')}`
 })
 
 await ctx.close(); server.close()
