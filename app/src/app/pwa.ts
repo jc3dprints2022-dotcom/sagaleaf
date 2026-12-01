@@ -22,18 +22,27 @@ export function registerServiceWorker() {
     if (e.data?.type === 'saga:version' && e.data.version !== BUILD) offerReload()
   })
   sw.addEventListener('controllerchange', askVersion)
-  const register = () => sw.register(new URL('sw.js', location.href).href, { scope, updateViaCache: 'none' }).then(reg => {
+  /** Resolves once a worker found by an update check has finished installing (or failed to). */
+  const settled = (reg: ServiceWorkerRegistration) => new Promise<void>(resolve => {
+    const w = reg.installing ?? reg.waiting
+    if (!w || w.state === 'activated' || w.state === 'redundant') return resolve()
+    w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') resolve() })
+  })
+  const register = () => sw.register(new URL('sw.js', location.href).href, { scope, updateViaCache: 'none' }).then(async reg => {
     // Long-open tabs (an installed app can stay open for days) still find new deploys.
     let last = Date.now()
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && navigator.onLine && Date.now() - last > 60 * 60_000) { last = Date.now(); reg.update().catch(() => {}) }
     })
+    // Online: finish the update check before comparing versions. Asking the old worker while the new one is still
+    // installing would flag a page that is already current (a network-first load of a fresh deploy).
+    try { await reg.update(); await settled(reg); await sw.ready } catch { /* update check failed: the existing worker's answer is all we have */ }
+    askVersion()
   }).catch(() => { /* no worker (e.g. sw.js not deployed): the app works as before, just not offline */ })
   // Registering also checks for a new sw.js; offline, an existing worker keeps serving and the check waits for the network.
   window.addEventListener('load', () => {
-    askVersion()
     if (navigator.onLine) register()
-    else window.addEventListener('online', register, { once: true })
+    else { askVersion(); window.addEventListener('online', register, { once: true }) }
   }, { once: true })
 }
 

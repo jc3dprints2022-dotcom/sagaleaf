@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-20T00:48:42.603Z",
+  "at": "2026-12-01T09:02:23.965Z",
   "results": [
     {
       "step": "First online visit loads; service worker controls only the reader page",
@@ -33,7 +33,7 @@
     {
       "step": "A new deploy is picked up: new worker activates, old cache removed, page offers a reload",
       "ok": true,
-      "detail": "worker dbf1cd64de89 → newdeploy001; caches now saga-shell-newdeploy001; fresh HTML served online"
+      "detail": "worker 198588eb5f93 → newdeploy001; stale page reloaded to new HTML; full deploy shows no toast, before or after Reload; caches now saga-shell-newdeploy001"
     }
   ]
 }
