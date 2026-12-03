@@ -161,6 +161,11 @@ export class FakeSupabase {
   otpRedirects: string[] = []
   deletedAccounts: string[] = []
   googleEmail = 'reader.google@example.com'
+  // SAGA Leaf cloud pairing: leaf-sync edge function, leaf_devices, leaf_state (RLS: own rows)
+  leafCodes = new Map<string, string>()       // pairing code -> device name
+  leafClaims: number[] = []                   // claim attempt times (5 per 10 minutes)
+  leafDevices: { id: string; user_id: string; name: string; token_hash: string; created_at: string; last_seen: string | null }[] = []
+  leafState = new Map<string, { user_id: string; book_id: string; source: 'leaf' | 'app'; data: unknown; updated_at: string }>()   // `${user_id}|${book_id}|${source}`
   constructor(public url: string) {}
 
   issueCode(email: string) { const code = 'code-' + Math.random().toString(36).slice(2); this.codes.set(code, { email }); return code }
@@ -206,6 +211,50 @@ export class FakeSupabase {
         this.users.delete(uid); this.tokens.delete((req.headers()['authorization'] ?? '').replace(/^Bearer /, ''))
         this.deletedAccounts.push(uid)
         return json(route, { deleted: true })
+      }
+      // ---- SAGA Leaf cloud pairing
+      if (u.pathname === '/functions/v1/leaf-sync') {
+        if (!uid) return json(route, { error: 'Sign in first' }, 401)
+        const b = body as { action?: string; code?: string }
+        if (b?.action !== 'claim') return json(route, { error: 'unknown action' }, 400)
+        const now = Date.now(); this.leafClaims = this.leafClaims.filter(t => now - t < 600_000)
+        if (this.leafClaims.length >= 5) return json(route, { error: 'Too many attempts' }, 429)
+        this.leafClaims.push(now)
+        const name = this.leafCodes.get(String(b.code))
+        if (!name) return json(route, { error: 'Code not found or expired' }, 404)
+        this.leafCodes.delete(String(b.code))
+        this.leafDevices.push({ id: crypto.randomUUID(), user_id: uid, name, token_hash: 'secret-hash', created_at: new Date().toISOString(), last_seen: null })
+        return json(route, { ok: true })
+      }
+      const filters = (rows: Record<string, unknown>[]) => {
+        let list = rows
+        for (const [k, v] of u.searchParams) {
+          if (['select', 'order', 'offset', 'limit', 'on_conflict'].includes(k)) continue
+          const [op, val] = [v.slice(0, v.indexOf('.')), v.slice(v.indexOf('.') + 1)]
+          list = list.filter(r => { const x = String(r[k]); return op === 'eq' ? x === val : op === 'gt' ? x > val : true })
+        }
+        return list
+      }
+      const pick = (r: Record<string, unknown>) => { const sel = (u.searchParams.get('select') ?? '*').split(','); return sel[0] === '*' ? r : Object.fromEntries(sel.map(c => [c, r[c]])) }
+      if (u.pathname === '/rest/v1/leaf_devices') {
+        if (!uid) return json(route, { message: 'JWT required' }, 401)
+        const mine = this.leafDevices.filter(d => d.user_id === uid)
+        if (m === 'GET') return json(route, filters(mine).map(pick))
+        if (m === 'DELETE') { const gone = new Set(filters(mine).map(d => d.id)); this.leafDevices = this.leafDevices.filter(d => !gone.has(d.id as string)); return route.fulfill({ status: 204, headers: CORS, body: '' }) }
+      }
+      if (u.pathname === '/rest/v1/leaf_state') {
+        if (!uid) return json(route, { message: 'JWT required' }, 401)
+        const mine = [...this.leafState.values()].filter(r => r.user_id === uid)
+        if (m === 'GET') { const list = filters(mine).sort((a, b) => String(a.updated_at) < String(b.updated_at) ? -1 : 1); const off = Number(u.searchParams.get('offset') ?? 0), lim = Number(u.searchParams.get('limit') ?? 1000); return json(route, list.slice(off, off + lim).map(pick)) }
+        if (m === 'DELETE') { for (const r of filters(mine)) this.leafState.delete(`${uid}|${r.book_id}|${r.source}`); return route.fulfill({ status: 204, headers: CORS, body: '' }) }
+        if (m === 'POST') {
+          for (const r of ([] as { user_id: string; book_id: string; source: 'leaf' | 'app'; data: unknown; updated_at: string }[]).concat(body as never)) {
+            if (r.user_id !== uid) return json(route, { message: 'new row violates row-level security policy' }, 403)
+            if (r.source !== 'leaf' && r.source !== 'app') return json(route, { message: 'violates check constraint' }, 400)
+            this.leafState.set(`${uid}|${r.book_id}|${r.source}`, { ...r })
+          }
+          return route.fulfill({ status: 201, headers: CORS, body: '' })
+        }
       }
       // ---- PostgREST: public.saga_sync with RLS (user_id = auth.uid())
       if (u.pathname === '/rest/v1/saga_sync') {

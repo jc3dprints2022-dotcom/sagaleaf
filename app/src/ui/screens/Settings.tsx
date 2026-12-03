@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { store, useLive, toast, useRoute } from '../../app/state'
 import { Seg, Toggle, Modal } from '../components'
-import { useAccount, prepareSignIn, signInWithEmail, signInWithGoogle, signOut, syncNow, deleteAccount } from '../../app/account'
+import { useAccount, prepareSignIn, signInWithEmail, signInWithGoogle, signOut, syncNow, deleteAccount, claimLeafCode, listLeafDevices, removeLeafDevice, type LeafDevice } from '../../app/account'
 import { Icon } from '../icons'
 import { exportLibrary, sweepOrphans } from '../../core/library'
 import { downloadBytes } from '../../app/data'
-import { fmtBytes } from '../../core/util'
+import { fmtBytes, ago } from '../../core/util'
 import { FONTS, THEMES } from '../reader/engine'
 import type { ReaderPrefs } from '../../core/types'
 import { PRODUCT } from '../../app/product'
@@ -122,9 +122,54 @@ function AccountSection() {
           <div><button className="btn small quiet danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete account and synced data</button></div>
         </>}
       </div>
+      {signedIn && <PairCloudLeaf />}
       {confirmDelete && <Modal title="Delete account and synced data?" onClose={() => setConfirmDelete(false)} actions={<><button className="btn quiet" onClick={() => setConfirmDelete(false)}>Cancel</button><button className="btn danger" disabled={busy} onClick={() => void run(async () => { const r = await deleteAccount(); setConfirmDelete(false); toast(r.message, undefined, 8000) })}>Delete</button></>}>
         <p style={{ marginTop: 0 }}>This removes your synced book list, highlights, notes and positions from the cloud and signs you out. Books and notes on this device stay.</p>
       </Modal>}
     </>
+  )
+}
+
+/** Signed in: pair a SAGA Leaf to the account with the 6-digit code it shows, and list or remove paired ones. */
+function PairCloudLeaf() {
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [devices, setDevices] = useState<LeafDevice[] | null>(null)
+  const [listErr, setListErr] = useState('')
+  const refresh = async () => { try { setDevices(await listLeafDevices()); setListErr('') } catch { setListErr('Couldn’t load your paired SAGA Leafs right now.') } }
+  useEffect(() => { void refresh() }, [])
+  const claim = async () => {
+    if (!/^\d{6}$/.test(code)) return
+    setBusy(true); setMsg(null)
+    try {
+      const r = await claimLeafCode(code)
+      if (r.ok) { setMsg({ ok: true, text: 'Paired. Your SAGA Leaf now syncs its reading through your account.' }); setCode(''); void refresh(); void syncNow() }
+      else setMsg({ ok: false, text: r.message })
+    } finally { setBusy(false) }
+  }
+  const remove = async (d: LeafDevice) => {
+    try { await removeLeafDevice(d.id); toast(`${d.name || 'SAGA Leaf'} removed`); await refresh() } catch { toast('Couldn’t remove it right now. Try again when you’re online.') }
+  }
+  return (
+    <div className="panel account-card" data-testid="leaf-cloud">
+      <h3 className="sub-title" style={{ margin: 0 }} id="pair-leaf">Pair a SAGA Leaf</h3>
+      <p className="small muted" style={{ margin: 0 }}>Enter the 6-digit pairing code your SAGA Leaf shows. Your position, bookmarks and highlights then sync through your account. Book files stay on your devices.</p>
+      <form className="row wrap" style={{ gap: 8 }} onSubmit={e => { e.preventDefault(); void claim() }}>
+        <input className="input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setMsg(null) }} placeholder="000000" aria-label="SAGA Leaf pairing code" style={{ flex: '0 1 200px', fontSize: 22, letterSpacing: '.3em', textAlign: 'center' }} />
+        <button className="btn primary" type="submit" disabled={busy || code.length !== 6}>{busy ? 'Pairing…' : 'Pair'}</button>
+      </form>
+      {msg && <p className="small" role="status" style={{ margin: 0, color: msg.ok ? undefined : 'var(--danger)' }}>{msg.text}</p>}
+      {listErr ? <p className="small muted" style={{ margin: 0 }}>{listErr}</p>
+        : devices && devices.length > 0 && <div className="list" aria-label="Paired SAGA Leafs">
+          {devices.map(d => (
+            <div className="list-row" key={d.id}>
+              <Icon.devices width={20} color="var(--copper)" />
+              <div style={{ flex: 1 }}><b>{d.name || 'SAGA Leaf'}</b><p className="small muted" style={{ margin: 0 }}>{d.last_seen ? `Last seen ${ago(Date.parse(d.last_seen))}` : 'Not seen yet'}</p></div>
+              <button className="btn small quiet danger" onClick={() => void remove(d)}>Remove</button>
+            </div>
+          ))}
+        </div>}
+    </div>
   )
 }

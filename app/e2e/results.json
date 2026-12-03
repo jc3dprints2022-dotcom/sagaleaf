@@ -1,101 +1,101 @@
 {
-  "at": "2026-11-20T00:46:58.667Z",
+  "at": "2026-12-03T01:35:05.381Z",
   "results": [
     {
       "step": "Import an EPUB through the file picker",
       "ok": true,
-      "ms": 506,
-      "detail": "imported in 488 ms"
+      "ms": 480,
+      "detail": "imported in 464 ms"
     },
     {
       "step": "Import a PDF and a TXT; re-importing the same file is detected as a duplicate",
       "ok": true,
-      "ms": 1789
+      "ms": 1749
     },
     {
       "step": "Open the book and render the first chapter",
       "ok": true,
-      "ms": 1176,
-      "detail": "first page visible 522 ms after tapping Start reading"
+      "ms": 1105,
+      "detail": "first page visible 471 ms after tapping Start reading"
     },
     {
       "step": "Read: turn pages with the keyboard and see progress move",
       "ok": true,
-      "ms": 3644,
+      "ms": 3631,
       "detail": "0% → 3%, saved at section 5"
     },
     {
       "step": "Highlight a passage with the selection menu",
       "ok": true,
-      "ms": 916,
+      "ms": 883,
       "detail": "“is just what a young man ought to be,” said she, “…”"
     },
     {
       "step": "Add a note to the highlight",
       "ok": true,
-      "ms": 628
+      "ms": 719
     },
     {
       "step": "Reading settings: night theme, larger type, highlight stays anchored",
       "ok": true,
-      "ms": 2222
+      "ms": 2202
     },
     {
       "step": "Search inside the book and jump to a result",
       "ok": true,
-      "ms": 1129,
+      "ms": 1110,
       "detail": "73 matches"
     },
     {
       "step": "Table of contents navigation",
       "ok": true,
-      "ms": 93
+      "ms": 65
     },
     {
       "step": "Close the app and reopen: library, highlight and position survive",
       "ok": true,
-      "ms": 737,
-      "detail": "home ready 344 ms after launch, showing the saved sentence"
+      "ms": 567,
+      "detail": "home ready 235 ms after launch, showing the saved sentence"
     },
     {
       "step": "Resume: Continue reading opens at the same sentence",
       "ok": true,
-      "ms": 1124,
-      "detail": "text on screen 519 ms after tapping Continue"
+      "ms": 1078,
+      "detail": "text on screen 474 ms after tapping Continue"
     },
     {
       "step": "Discover and pair the simulated Leaf with its on-screen code",
       "ok": true,
-      "ms": 519
+      "ms": 491
     },
     {
       "step": "The book being read is converted and sent to the Leaf automatically",
       "ok": true,
-      "ms": 315,
-      "detail": "transfer finished 223 ms after pairing"
+      "ms": 325,
+      "detail": "transfer finished 287 ms after pairing"
     },
     {
       "step": "The Leaf opens at the phone’s position; read 10 pages and highlight on the Leaf",
-      "ok": false,
-      "ms": 37,
-      "detail": "Leaf did not open at the app's position: “afraid is pitiful.” “That is as it happens. It does not necessarily follow that ” vs “her mother could be,”"
+      "ok": true,
+      "ms": 1315,
+      "detail": "Leaf now at 3.3%, highlighted “and the liberty of a manor, it was doubt…”"
     },
     {
       "step": "Sync back: app shows the Leaf’s place and offers to jump there",
-      "ok": false,
-      "ms": 2062,
-      "detail": "jumped to 10%, Leaf was at 0.0%"
+      "ok": true,
+      "ms": 2071,
+      "detail": "sync 252 ms; resumed at 3%; highlights now on both sides"
     },
     {
       "step": "Continue reading in the app after the Leaf",
       "ok": true,
-      "ms": 2040,
-      "detail": "now 10.5%"
+      "ms": 2031,
+      "detail": "now 3.9%"
     },
     {
       "step": "Highlights and notes screen",
       "ok": true,
-      "ms": 86
+      "ms": 81
     },
     {
       "step": "Library-wide full-text search",
@@ -105,53 +105,53 @@
     {
       "step": "Collections: create and add a book",
       "ok": true,
-      "ms": 869
+      "ms": 884
     },
     {
       "step": "Settings and backup export",
       "ok": true,
-      "ms": 145,
-      "detail": "backup 1017 KB"
+      "ms": 160,
+      "detail": "backup 1016 KB"
     },
     {
       "step": "Devices overview with sync off and one Leaf",
       "ok": true,
-      "ms": 553
+      "ms": 554
     },
     {
       "step": "Discover: popular free books from Project Gutenberg; search and topics",
       "ok": true,
-      "ms": 3165
+      "ms": 3151
     },
     {
       "step": "Get a free book, open it, and it goes to the SAGA Leaf",
       "ok": true,
-      "ms": 2642,
+      "ms": 2641,
       "detail": "Discover book is on the simulated SAGA Leaf"
     },
     {
       "step": "Author and Publisher are hidden (FEATURES.authorPortal is off)",
       "ok": true,
-      "ms": 38
+      "ms": 10
     },
     {
       "step": "Phone-size layout: home and reader",
       "ok": true,
-      "ms": 2793
+      "ms": 2662
     },
     {
       "step": "Dark appearance",
       "ok": true,
-      "ms": 2164
+      "ms": 1997
     }
   ],
   "metrics": {
-    "importMs": 488,
-    "openMs": 522,
-    "homeAfterRestartMs": 344,
-    "resumeMs": 519,
-    "leafTransferMs": 223,
-    "leafSyncMs": 211
+    "importMs": 464,
+    "openMs": 471,
+    "homeAfterRestartMs": 235,
+    "resumeMs": 474,
+    "leafTransferMs": 287,
+    "leafSyncMs": 252
   },
   "consoleErrors": []
 }
