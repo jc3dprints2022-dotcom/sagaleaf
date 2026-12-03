@@ -22,6 +22,7 @@ import { store } from './state'
 import { FEATURES } from './features'
 import { CloudSync, type CloudApi, type CloudRow, type RowData } from '../core/sync/cloud'
 import { mergeDuplicate } from '../core/library'
+import { LeafCloudBridge, type LeafStateApi, type LeafStateRow } from '../core/leaf/cloudBridge'
 import { fetchBySource } from './discover'
 import { callPlugin } from './native'
 import { App as CapApp } from '@capacitor/app'
@@ -206,6 +207,7 @@ export async function deleteAccount(): Promise<{ rows: boolean; account: boolean
     stopSync()
     const del = await c.from(TABLE).delete().eq('user_id', state.userId)
     rows = !del.error
+    await c.from('leaf_state').delete().eq('user_id', state.userId).then(() => undefined, () => undefined)   // SAGA Leaf exchange rows
     try { const r = await c.functions.invoke('delete-account', { method: 'POST' }); account = !r.error } catch { account = false }
   }
   await signOut()
@@ -235,7 +237,32 @@ function api(c: SupabaseClient, userId: string): CloudApi {
   }
 }
 
+// SAGA Leaf cloud bridge (core/leaf/cloudBridge): the app's rows in leaf_state (source 'app'),
+// the Leaf's rows read and merged into the local store. Never touches saga_sync.
+const LEAF_TABLE = 'leaf_state'
+function leafApi(c: SupabaseClient, userId: string): LeafStateApi {
+  const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message) }
+  return {
+    async listLeaf(since) {
+      const out: LeafStateRow[] = []
+      for (let from = 0; ; from += 500) {
+        let q = c.from(LEAF_TABLE).select('book_id,data,updated_at').eq('user_id', userId).eq('source', 'leaf').order('updated_at', { ascending: true }).range(from, from + 499)
+        if (since) q = q.gt('updated_at', since)
+        const { data, error } = await q
+        fail(error)
+        out.push(...(data as LeafStateRow[]))
+        if (!data || data.length < 500) return out
+      }
+    },
+    async upsertApp(rows) {
+      const { error } = await c.from(LEAF_TABLE).upsert(rows.map(r => ({ user_id: userId, book_id: r.book_id, source: 'app', data: r.data, updated_at: r.updated_at })), { onConflict: 'user_id,book_id,source' })
+      fail(error)
+    },
+  }
+}
+
 let engine: CloudSync | null = null
+let leafBridge: LeafCloudBridge | null = null
 let timer: ReturnType<typeof setInterval> | null = null
 let debounce: ReturnType<typeof setTimeout> | null = null
 let unsub: (() => void) | null = null
@@ -243,6 +270,7 @@ let running: Promise<void> | null = null
 
 function stopSync() {
   engine = null
+  leafBridge = null
   if (timer) clearInterval(timer); timer = null
   if (debounce) clearTimeout(debounce); debounce = null
   unsub?.(); unsub = null
@@ -258,7 +286,13 @@ export async function syncNow() {
     setSync({ phase: 'syncing' })
     try {
       const r = await engine!.sync()
-      setSync({ phase: 'idle', last: Date.now(), books: Math.max(state.sync.books, r.books + r.pushed), message: null })
+      // Leaf changes land in the local store, so the next account sync carries them to other devices.
+      let leafMsg: string | null = null
+      if (leafBridge) {
+        try { const l = await leafBridge.sync(); if (l.applied && engine) await engine.sync() }
+        catch (e) { leafMsg = `SAGA Leaf sync paused: ${(e as Error).message}. It retries automatically.` }
+      }
+      setSync({ phase: 'idle', last: Date.now(), books: Math.max(state.sync.books, r.books + r.pushed), message: leafMsg })
     } catch (e) {
       setSync({ phase: 'error', message: `Sync paused: ${(e as Error).message}. It retries automatically.` })
     } finally { running = null }
@@ -281,6 +315,7 @@ export async function startSync(): Promise<void> {
     const e = new CloudSync(store, api(c, state.userId))
     e.onRemoteBooks = ids => { void autoDownload(ids) }
     engine = e
+    leafBridge = new LeafCloudBridge(store, leafApi(c, state.userId), state.userId)
     unsub = store.on(t => {
       if (!t.has('annotations') && !t.has('positions') && !t.has('books')) return
       if (debounce) clearTimeout(debounce)
@@ -293,6 +328,47 @@ export async function startSync(): Promise<void> {
   } catch (err) {
     setSync({ phase: 'error', message: `Couldn’t turn on sync: ${(err as Error).message}` })
   }
+}
+
+// ---------------------------------------------------------------- SAGA Leaf pairing
+export interface LeafDevice { id: string; name: string; created_at: string; last_seen: string | null }
+export type ClaimResult = { ok: true } | { ok: false; status: number; message: string }
+
+/** Friendly text for a leaf-sync claim response status. */
+export function claimMessage(status: number): string {
+  if (status === 401) return 'Please sign in first, then try the code again.'
+  if (status === 404) return 'That code wasn’t found or has expired. Show a new code on your SAGA Leaf and try again.'
+  if (status === 429) return 'Too many attempts. Wait about 10 minutes, then try again.'
+  if (status === 0) return 'Couldn’t reach the pairing service. Check your connection and try again.'
+  return 'Pairing didn’t work. Try again in a moment.'
+}
+
+/** Claims the 6-digit code a SAGA Leaf shows, pairing it to this account. */
+export async function claimLeafCode(code: string): Promise<ClaimResult> {
+  const c = await load()
+  if (!c || !state.userId) return { ok: false, status: 401, message: claimMessage(401) }
+  try {
+    const { data, error } = await c.functions.invoke('leaf-sync', { method: 'POST', body: { action: 'claim', code } })
+    if (!error && (data as { ok?: boolean } | null)?.ok) return { ok: true }
+    const status = (error as { context?: { status?: number } } | null)?.context?.status ?? (error ? 0 : 500)
+    return { ok: false, status, message: claimMessage(status) }
+  } catch {
+    return { ok: false, status: 0, message: claimMessage(0) }
+  }
+}
+/** SAGA Leafs paired to this account (never their token hashes). */
+export async function listLeafDevices(): Promise<LeafDevice[]> {
+  const c = await load()
+  if (!c || !state.userId) return []
+  const { data, error } = await c.from('leaf_devices').select('id,name,created_at,last_seen').order('created_at', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as LeafDevice[]
+}
+export async function removeLeafDevice(id: string): Promise<void> {
+  const c = await load()
+  if (!c || !state.userId) return
+  const { error } = await c.from('leaf_devices').delete().eq('id', id)
+  if (error) throw new Error(error.message)
 }
 
 // ---------------------------------------------------------------- books from other devices

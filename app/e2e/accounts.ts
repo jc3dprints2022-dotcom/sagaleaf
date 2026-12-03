@@ -157,6 +157,66 @@ await step('Changes sync automatically a few seconds after you make them', async
   if (!(await dbg<boolean>(B.page, `return !!(await store.db.annotations.get('acct-h2'))`))) throw new Error('not synced automatically')
   return `uploaded ${((Date.now() - t0) / 1000).toFixed(1)} s after the edit`
 })
+await step('Pair a SAGA Leaf: wrong code, right code, listed by name without its token', async () => {
+  await A.page.goto(ORIGIN + '#/settings'); await A.page.waitForSelector('text=Pair a SAGA Leaf')
+  const input = A.page.getByLabel('SAGA Leaf pairing code')
+  await input.fill('12ab34'); if ((await input.inputValue()) !== '1234') throw new Error('non-digits accepted')
+  await input.fill('999999'); await A.page.getByRole('button', { name: 'Pair', exact: true }).click()
+  await A.page.waitForSelector('text=/wasn’t found or has expired/')
+  fake.leafCodes.set('123456', 'Reading Leaf')
+  await input.fill('123456'); await A.page.getByRole('button', { name: 'Pair', exact: true }).click()
+  await A.page.waitForSelector('text=/^Paired\./')
+  await A.page.waitForSelector('[aria-label="Paired SAGA Leafs"] >> text=Reading Leaf')
+  await A.page.waitForSelector('text=Not seen yet')
+  const sel = fake.log.filter(l => l.path.startsWith('/rest/v1/leaf_devices') && l.method === 'GET').map(l => l.path)
+  if (sel.some(p => /token_hash|select=\*/.test(p))) throw new Error('token_hash selected: ' + sel.join(' '))
+  const claim = fake.log.find(l => l.path === '/functions/v1/leaf-sync')
+  if (JSON.stringify(claim?.body) !== JSON.stringify({ action: 'claim', code: '999999' })) throw new Error('claim body: ' + JSON.stringify(claim?.body))
+  await shot(A.page, '07b-leaf-paired')
+  return `${fake.leafDevices.length} device paired`
+})
+await step('SAGA Leaf bridge: the app pushes v1 rows, merges the Leaf’s rows into the library, skips unknown books', async () => {
+  const user = fake.leafDevices[0].user_id
+  const at = new Date(Date.now() + 5000).toISOString()
+  fake.leafState.set(`${user}|${prideA}|leaf`, { user_id: user, book_id: prideA, source: 'leaf', updated_at: new Date().toISOString(), data: {
+    v: 1, title: 'Pride and Prejudice', author: 'Jane Austen',
+    position: { progress: 0.3, quote: '', at },
+    bookmarks: [],
+    highlights: [{ id: 'leaf-h9', progress: 0.0, text: 'It is a truth universally acknowledged', note: 'Read on the Leaf', at, deleted: false }],
+  } })
+  fake.leafState.set(`${user}|0000000000000000|leaf`, { user_id: user, book_id: '0000000000000000', source: 'leaf', updated_at: new Date().toISOString(), data: { v: 1, title: 'Not here', author: '', bookmarks: [], highlights: [{ id: 'x', progress: 0.5, text: 'nope', note: '', at, deleted: false }] } })
+  const sagaBefore = JSON.stringify([...fake.rows.values()].map(r => r.book_id).sort())
+  await A.page.getByRole('button', { name: 'Sync now' }).click(); await A.page.waitForSelector('text=/Up to date/')
+  const t0 = Date.now()
+  while (!(await dbg<boolean>(A.page, `return !!(await store.db.annotations.get('leafc-leaf-h9'))`))) { if (Date.now() - t0 > 10000) throw new Error('Leaf highlight not merged'); await A.page.waitForTimeout(300) }
+  const a = await dbg<{ note: string; orphaned: boolean; bookId: string }>(A.page, `return await store.db.annotations.get('leafc-leaf-h9')`)
+  if (a.note !== 'Read on the Leaf' || a.orphaned || a.bookId !== prideA) throw new Error(JSON.stringify(a))
+  const pos = await dbg<{ fraction: number } | undefined>(A.page, `return await store.db.positions.get('${prideA}:leaf-cloud')`)
+  if (!pos || Math.abs(pos.fraction - 0.3) > 0.031) throw new Error('Leaf position not merged: ' + JSON.stringify(pos))
+  if (await dbg<boolean>(A.page, `return !!(await store.db.annotations.get('leafc-x'))`)) throw new Error('unknown book merged')
+  const app = fake.leafState.get(`${user}|${prideA}|app`)
+  const d = app?.data as { v: number; title: string; position?: { progress: number; quote: string }; highlights: { id: string; note: string }[]; bookmarks: unknown[] } | undefined
+  if (!d || d.v !== 1 || d.title !== 'Pride and Prejudice') throw new Error('no app row: ' + JSON.stringify(app).slice(0, 200))
+  if (!d.highlights.some(h => h.id === 'acct-h1') || !d.highlights.some(h => h.id === 'leaf-h9')) throw new Error('app row highlights: ' + JSON.stringify(d.highlights.map(h => h.id)))
+  if (JSON.stringify(d).includes('"file"') || JSON.stringify(d).length > 20000) throw new Error('app row carries more than notes and progress')
+  if ([...fake.leafState.values()].some(r => r.source === 'app' && r.book_id === '0000000000000000')) throw new Error('row for an unknown book')
+  // the Leaf's highlight reaches the other device through the normal account sync
+  if (JSON.stringify([...fake.rows.values()].map(r => r.book_id).sort()) !== sagaBefore) throw new Error('saga_sync rows changed shape')
+  await B.page.goto(ORIGIN + '#/settings'); await B.page.getByRole('button', { name: 'Sync now' }).click(); await B.page.waitForSelector('text=/Up to date/')
+  if (!(await dbg<boolean>(B.page, `return !!(await store.db.annotations.get('leafc-leaf-h9'))`))) throw new Error('Leaf highlight didn’t reach the second device')
+  return `app row: ${d.highlights.length} highlights, position ${d.position?.progress}`
+})
+await step('Remove a paired SAGA Leaf; too many wrong codes are refused politely', async () => {
+  await A.page.goto(ORIGIN + '#/settings')
+  await A.page.locator('[aria-label="Paired SAGA Leafs"]').getByRole('button', { name: 'Remove' }).click()
+  await A.page.waitForSelector('text=Reading Leaf removed')
+  if (fake.leafDevices.length) throw new Error('device row not deleted')
+  if (await A.page.locator('[aria-label="Paired SAGA Leafs"]').count()) throw new Error('still listed')
+  const input = A.page.getByLabel('SAGA Leaf pairing code')
+  for (let i = 0; i < 4; i++) { await input.fill(String(100000 + i)); await A.page.getByRole('button', { name: 'Pair', exact: true }).click(); await A.page.waitForSelector('[data-testid="leaf-cloud"] [role=status]'); await A.page.waitForTimeout(100) }
+  await A.page.waitForSelector('text=/Too many attempts/')
+  fake.leafClaims = []
+})
 await step('Reload keeps you signed in and sync on', async () => {
   await A.page.reload(); await A.page.goto(ORIGIN + '#/settings'); await A.page.waitForSelector(`text=Signed in as`)
   await A.page.waitForSelector('text=/Up to date/')
@@ -175,6 +235,7 @@ await step('Delete account and synced data: rows removed, delete-account called,
   await A.page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
   await A.page.getByRole('button', { name: 'Continue with Google' }).waitFor({ timeout: 15000 })
   if (fake.rows.size) throw new Error(`${fake.rows.size} rows left on the server`)
+  if (fake.leafState.size) throw new Error(`${fake.leafState.size} leaf_state rows left on the server`)
   if (!fake.deletedAccounts.length) throw new Error('delete-account function not called')
   if (!(await dbg<boolean>(A.page, `return (await store.db.books.toArray()).length > 0`))) throw new Error('local books removed')
 })
