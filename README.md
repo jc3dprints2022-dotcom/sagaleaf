@@ -57,7 +57,7 @@ Edit `site.config.js` and reload. `productName` updates the landing page, the po
 
 ## Before going public
 
-- [x] `domain` is `saga.proxima-3d.com` and `contactEmail` is `jaclaba58@gmail.com`. Deletion requests go to that address (see `privacy.html#delete-account`).
+- [x] `domain` is `saga.proxima-3d.com` and `contactEmail` is `contact.proxima3d@gmail.com`. Deletion requests go to that address (see `privacy.html#delete-account`).
 - [ ] If you store sign-ups anywhere other than `server.js`, update `waitlistStorage` so the policy names where.
 - [ ] If you start sending emails through a mail service, name it in `privacy.html` section 1 first.
 
