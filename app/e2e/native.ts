@@ -3,7 +3,7 @@
 // (https://localhost there, http://localhost here). This stands in for an emulator run, which
 // the CI sandbox can't do (no KVM). It checks:
 //   - no service worker, no manifest; sign-in offered but silent until used
-//   - Google sign-in returning through llc.proxima.readerleaf://auth-callback (Supabase mocked, app-return simulated)
+//   - Google sign-in returning through proxima.sagareader://auth-callback (Supabase mocked, app-return simulated)
 //   - import a local EPUB through the file picker, read it, highlight
 //   - kill the browser and relaunch: the highlight is still there
 //   - the web half of "open with" from another app (src/app/native.ts openExternalFiles)
@@ -148,9 +148,9 @@ await step('Google sign-in: the system browser is opened, the callback URL comes
   await page.waitForFunction(() => !!(window as unknown as { __sagaAuth: { lastAuthUrl(): string } }).__sagaAuth.lastAuthUrl())
   const url = await page.evaluate(() => (window as unknown as { __sagaAuth: { lastAuthUrl(): string } }).__sagaAuth.lastAuthUrl())
   const q = new URL(url).searchParams
-  if (q.get('provider') !== 'google' || q.get('redirect_to') !== 'llc.proxima.readerleaf://auth-callback' || !q.get('code_challenge')) throw new Error('authorize URL: ' + url)
+  if (q.get('provider') !== 'google' || q.get('redirect_to') !== 'proxima.sagareader://auth-callback' || !q.get('code_challenge')) throw new Error('authorize URL: ' + url)
   const code = fake.issueCode('reader@example.com')
-  const r = await page.evaluate(u => (window as unknown as { __sagaAuth: { appUrlOpen(u: string): Promise<{ ok: boolean }> } }).__sagaAuth.appUrlOpen(u), `llc.proxima.readerleaf://auth-callback?code=${code}`)
+  const r = await page.evaluate(u => (window as unknown as { __sagaAuth: { appUrlOpen(u: string): Promise<{ ok: boolean }> } }).__sagaAuth.appUrlOpen(u), `proxima.sagareader://auth-callback?code=${code}`)
   if (!r.ok) throw new Error('exchange failed')
   await page.waitForSelector('text=Signed in as'); await page.waitForSelector('text=/Up to date/', { timeout: 20000 })
   const rows = [...fake.rows.values()]

@@ -21,7 +21,7 @@ The service worker can't register in the app: the native build is compiled with
 `app/identity.json` holds the visible name and the Android application ID:
 
 ```json
-{ "name": "SAGA Reader", "shortName": "SAGA", "androidApplicationId": "llc.proxima.readerleaf" }
+{ "name": "SAGA Reader", "shortName": "SAGA", "androidApplicationId": "proxima.sagareader" }
 ```
 
 Everything reads it: the web app's `PRODUCT.name` (titles, messages, manifest), the Capacitor
@@ -31,7 +31,7 @@ config, and Gradle, which sets `applicationId` and the launcher label from it. T
 2. `npm run android:sync`, then rebuild (debug or release).
 3. If the icon changes, edit `public/icon.svg` and run `npm run android:assets`.
 
-`llc.proxima.readerleaf` is a **temporary** ID. Pick the final one before the first upload:
+`proxima.sagareader` is the **permanent** ID (chosen Dec 6, 2026, before the first upload).
 Google Play never lets an app change its application ID. The Java package
 (`llc.proxima.reader`, the `namespace` in `android/app/build.gradle`) is internal and never
 needs to change.
@@ -86,15 +86,15 @@ How it works in the app (`src/app/account.ts`):
 
 1. `@capacitor/browser` opens the Google URL in the system browser (Google refuses embedded
    WebViews): `signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } })`.
-2. The return URL is `llc.proxima.readerleaf://auth-callback`. `MainActivity` has an intent
-   filter for it (VIEW, DEFAULT, BROWSABLE, scheme `llc.proxima.readerleaf`, host
+2. The return URL is `proxima.sagareader://auth-callback`. `MainActivity` has an intent
+   filter for it (VIEW, DEFAULT, BROWSABLE, scheme `proxima.sagareader`, host
    `auth-callback`). The same URL is the `emailRedirectTo` of the emailed link.
 3. `@capacitor/app` delivers it as `appUrlOpen` (or `getLaunchUrl` on a cold start); the page
    calls `exchangeCodeForSession(code)` (PKCE) and `Browser.close()`.
 4. `@supabase/supabase-js` is bundled in the native build (the web build loads it from a CDN).
 
 **Supabase dashboard** (Authentication, URL Configuration, Redirect URLs): add
-`llc.proxima.readerleaf://auth-callback`. The web redirect (`https://saga.proxima-3d.com/saga-reader.html`)
+`proxima.sagareader://auth-callback`. The web redirect (`https://saga.proxima-3d.com/saga-reader.html`)
 stays.
 
 **Account deletion** (required by Play for apps that create accounts): Settings > Account &
@@ -143,7 +143,7 @@ Or `npm run android:open` and press Run in Android Studio.
 Create the upload key once. Keep it and the passwords outside the repo, backed up:
 
 ```bash
-keytool -genkeypair -v -keystore ~/keys/readerleaf-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+keytool -genkeypair -v -keystore ~/keys/sagareader-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
 ```
 
 Copy `android/keystore.properties.example` to `android/keystore.properties` (gitignored) and
