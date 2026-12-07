@@ -24,10 +24,10 @@
 
   <main class="doc">
     <h1><span data-site="productName">SAGA Reader by Proxima</span>: privacy policy</h1>
-    <p class="meta">Effective <span data-site="policyEffectiveDate">18 November 2026</span>. Published by <span data-site="publisher">Proxima LLC</span>, <span data-site="publisherLocation">Arizona, USA</span>.</p>
+    <p class="meta">Effective <span data-site="policyEffectiveDate">6 December 2026</span>. Published by <span data-site="publisher">Proxima LLC</span>, <span data-site="publisherLocation">Arizona, USA</span>.</p>
 
     <div class="summary">
-      <p><strong>In short:</strong> the only personal information we collect is the email address you give us to join the updates list, and any feedback you choose to send us. Reading and notes don't need an account. Your books, highlights and notes stay on your device. This website (not the reader app) uses GoatCounter, a privacy-friendly visitor counter with no cookies, to count page visits and button clicks. We don't use ads or tracking pixels, and we don't sell anything about you.</p>
+      <p><strong>In short:</strong> you can use <span data-site="appName">SAGA Reader</span> without an account. Your books, highlights and notes stay on your device unless you choose to sign in. If you sign in, we store your email (and, if you use Google, your name and profile picture link), your library list, highlights, notes, bookmarks and reading positions so they can follow you to your other devices. Book files are never uploaded. The waitlist, if you join it, stores only the email you give us (and any feedback you send). This website (not the reader app) uses GoatCounter, a privacy-friendly visitor counter with no cookies, to count page visits and button clicks. We don't use ads or tracking pixels, and we don't sell anything about you.</p>
     </div>
 
     <h2>1. The waitlist</h2>
@@ -48,25 +48,37 @@
 
     <h2>3. The reader app</h2>
     <ul>
-      <li><strong>No account.</strong> You can read, highlight and take notes without signing up.</li>
-      <li><strong>On your device.</strong> Your book files, highlights, notes and reading progress are stored on your device. We don't receive them.</li>
-      <li><strong>We don't collect your reading data.</strong> The app has no analytics or ads and doesn't record what you read. We don't sell reading data, and we have none to sell.</li>
-      <li><strong>Sync is optional.</strong> If you choose to turn on sync, the app sends your library data, encrypted, to the sync service address you enter. Book files are only included if you also switch on "Sync book files". Proxima doesn't run a sync service today; if we offer one, we'll update this policy before it launches.</li>
+      <li><strong>No account needed.</strong> You can read, highlight and take notes without signing up. Your book files, highlights, notes, bookmarks and reading positions are stored on your device. We don't receive them unless you sign in.</li>
+      <li><strong>Optional sign-in and sync.</strong> If you sign in (with Google or an emailed link), <span data-site="appName">SAGA Reader</span> stores the following in your account, on <a href="https://supabase.com">Supabase</a> (supabase.com), the service that runs our sign-in and database:
+        <ul>
+          <li>your email address, and the name and profile picture link your Google account provides, plus an account ID;</li>
+          <li>for each book in your library: its title, author, file type and size, where to get it again (for books from Discover), and a small cover thumbnail for files you imported;</li>
+          <li>your highlights, notes, tags, bookmarks and reading positions;</li>
+          <li>if you pair a <span data-site="deviceName">SAGA Leaf</span>: the Leaf's name and its pairing record.</li>
+        </ul>
+        Book files are never uploaded. This data is protected by sign-in, row-level security (only your account can read your rows) and HTTPS. It is not end-to-end encrypted. We use it only to sync your devices and run your account. We don't sell it, share it for advertising, or use it for analytics.
+      </li>
+      <li><strong>Discover.</strong> When you search or get a book, <span data-site="appName">SAGA Reader</span> asks Standard Ebooks, Wikisource, the Internet Archive and, through a small proxy run by Proxima on Supabase, Project Gutenberg. Those services can see your IP address and which book you asked for.</li>
+      <li><strong>No ads, no analytics.</strong> The app has no ads, no analytics and no tracking. It doesn't record what you read.</li>
       <li><strong>DRM.</strong> The app opens DRM-free files. It does not remove or work around DRM, and it doesn't report DRM-protected files to anyone.</li>
-      <li><strong>Export and delete.</strong> You can export your notes or whole library from the app. Clearing the app's data in your browser or device removes it.</li>
+      <li><strong>Export.</strong> You can export your notes (Markdown) or your whole library from the app. Clearing the app's data in your browser or device removes what is stored on that device.</li>
     </ul>
 
-    <h2>4. Removing your email</h2>
-    <p>Email <a href="mailto:ex3dprint@mail.com" data-site-href="contactEmail"><span data-site="contactEmail">ex3dprint@mail.com</span></a> from the address you signed up with and ask to be removed. We'll delete it within 30 days and confirm. You can also ask us what we hold about you; the answer will be your email address and sign-up time, or nothing.</p>
+    <h2 id="delete-account">4. Delete your account</h2>
+    <p>In the app: Settings &gt; Account &amp; sync &gt; <strong>Delete account and synced data</strong>. This permanently deletes your account, your synced library data and any paired <span data-site="deviceName">SAGA Leaf</span> records from our servers. Books and notes stored on your phone stay until you clear the app's data.</p>
+    <p>Can't open the app? Email <a href="mailto:jaclaba58@gmail.com" data-site-href="contactEmail"><span data-site="contactEmail">jaclaba58@gmail.com</span></a> from the address on your account with the subject "Delete my SAGA Reader account". We'll delete the account and its data within 30 days and confirm.</p>
 
-    <h2>5. Children</h2>
-    <p>The waitlist is not meant for children under 13. If you think a child has signed up, tell us and we'll delete the address.</p>
+    <h2>5. Removing your email from the waitlist</h2>
+    <p>Email <a href="mailto:jaclaba58@gmail.com" data-site-href="contactEmail"><span data-site="contactEmail">jaclaba58@gmail.com</span></a> from the address you signed up with and ask to be removed. We'll delete it within 30 days and confirm. You can also ask us what we hold about you; the answer will be your email address and sign-up time, or nothing.</p>
 
-    <h2>6. Changes</h2>
-    <p>If we change what we collect, we'll update this page and the date at the top before the change takes effect. If the change affects how we use waitlist emails, we'll tell people on the list first.</p>
+    <h2>6. Children</h2>
+    <p>The waitlist and the app, including sign-in, are for people 13 and older. If you think a child under 13 has signed up or created an account, tell us and we'll delete the address and any account.</p>
 
-    <h2>7. Contact</h2>
-    <p><span data-site="publisher">Proxima LLC</span>, <span data-site="publisherLocation">Arizona, USA</span>. Email: <a href="mailto:ex3dprint@mail.com" data-site-href="contactEmail"><span data-site="contactEmail">ex3dprint@mail.com</span></a>.</p>
+    <h2>7. Changes</h2>
+    <p>If we change what we collect, we'll update this page and the date at the top before the change takes effect. If the change affects how we use waitlist emails or signed-in accounts, we'll tell people on the list, or people with an account, first.</p>
+
+    <h2>8. Contact</h2>
+    <p><span data-site="publisher">Proxima LLC</span>, <span data-site="publisherLocation">Arizona, USA</span>. Email: <a href="mailto:jaclaba58@gmail.com" data-site-href="contactEmail"><span data-site="contactEmail">jaclaba58@gmail.com</span></a>.</p>
   </main>
 
   <footer>
