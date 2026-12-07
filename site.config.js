@@ -19,9 +19,9 @@ window.SITE_CONFIG = {
   publisher: "Proxima LLC",              // always shown as publisher
   publisherLocation: "Arizona, USA",
 
-  // Domain & contact — TODO before going live: replace with a real domain/inbox you control.
+  // Domain & contact
   domain: "saga.proxima-3d.com",
-  contactEmail: "ex3dprint@mail.com",
+  contactEmail: "jaclaba58@gmail.com",
 
   // Look
   accentColor: "#2c7a6b", // buttons, links, highlights
@@ -36,7 +36,7 @@ window.SITE_CONFIG = {
   waitlistStorage: "Formspree (formspree.io), a form service that stores sign-ups and emails them to Proxima LLC",
 
   // Privacy policy
-  policyEffectiveDate: "18 November 2026",
+  policyEffectiveDate: "6 December 2026",
 
   // Link to the app
   readerUrl: "saga-reader.html",

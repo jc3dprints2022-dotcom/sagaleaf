@@ -57,7 +57,7 @@ Edit `site.config.js` and reload. `productName` updates the landing page, the po
 
 ## Before going public
 
-- [ ] Set `domain` and `contactEmail` in `site.config.js` to a domain and inbox you actually control. They're placeholders (`saga-reader.example`) right now. The policy promises deletion requests go to that address.
+- [x] `domain` is `saga.proxima-3d.com` and `contactEmail` is `jaclaba58@gmail.com`. Deletion requests go to that address (see `privacy.html#delete-account`).
 - [ ] If you store sign-ups anywhere other than `server.js`, update `waitlistStorage` so the policy names where.
 - [ ] If you start sending emails through a mail service, name it in `privacy.html` section 1 first.
 
@@ -71,4 +71,4 @@ Remember that static hosts usually keep their own short request logs. The policy
 
 ## What the site deliberately doesn't do
 
-Only cookieless aggregate page counts via GoatCounter on the public site and `/leaf/` (no cookies, no ad or marketing pixels, and no analytics in the reader app); no other third-party fonts or scripts, accounts, App Store badges, or in-app purchase language. If you add any of these, update `privacy.html` in the same change.
+Only cookieless aggregate page counts via GoatCounter on the public site and `/leaf/` (no cookies, no ad or marketing pixels, and no analytics in the reader app); no other third-party fonts or scripts, App Store badges, or in-app purchase language. Optional sign-in and account sync in the reader are described in `privacy.html`. If you add any of these, update `privacy.html` in the same change.
