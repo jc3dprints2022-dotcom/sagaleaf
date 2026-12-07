@@ -14,7 +14,7 @@
 // else changes.
 //
 // In the Android app the browser is opened for Google (it refuses embedded
-// WebViews) and returns through llc.proxima.readerleaf://auth-callback, which
+// WebViews) and returns through proxima.sagareader://auth-callback, which
 // MainActivity catches; the code in that URL is exchanged for a session (PKCE).
 import { useEffect, useState } from 'react'
 import type { SupabaseClient, Session } from '@supabase/supabase-js'
@@ -35,7 +35,7 @@ export const SUPABASE_CDN = [
   'https://esm.sh/@supabase/supabase-js@2.119.1',
 ]
 const TABLE = 'saga_sync'
-export const NATIVE_REDIRECT = 'llc.proxima.readerleaf://auth-callback'
+export const NATIVE_REDIRECT = 'proxima.sagareader://auth-callback'
 
 export type AuthAvailability = 'off' | 'needs-web' | 'idle' | 'loading' | 'ready' | 'unavailable'
 export interface AccountState {
