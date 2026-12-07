@@ -21,7 +21,7 @@ window.SITE_CONFIG = {
 
   // Domain & contact
   domain: "saga.proxima-3d.com",
-  contactEmail: "jaclaba58@gmail.com",
+  contactEmail: "contact.proxima3d@gmail.com",
 
   // Look
   accentColor: "#2c7a6b", // buttons, links, highlights
